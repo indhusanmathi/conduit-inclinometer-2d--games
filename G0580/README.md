@@ -20,7 +20,24 @@ Run the following in the browser DevTools console:
 - `window.__G0580_TEST_L2_GOAL__()` — near win (7/8), valid clear (8/8), single result, and retry.
 - `window.__G0580_TEST_MUTED__()` — muted run with visual equivalents.
 
-## Level 1 + Level 2 Regression Checklist
+## Controls & Winning Steps
+
+- **Move along trench**: `A`/`D` or `←`/`→`
+- **Counter-balance plumb-bob**: `W`/`S`, `↑`/`↓`, or pointer position on canvas
+- **Grade relay node**: `Space` (Level 1 also allows aligned auto-grade; Level 2 requires `Space` + tight alignment)
+- **Mute / Retry**: `SOUND: ON/OFF` button, `R` key or `RETRY` button
+
+### Winning Steps
+1. **Level 1 (Tutorial Room)**: Grade all 6 switchback relay nodes without tipping the plumb-bob past `MAX_TILT`, then click **NEXT LEVEL**.
+2. **Level 2 (Dual-Target Split-Lane Challenge)**: Grade all 8 split-lane relay nodes under tighter tilt limits (`0.72×`) while avoiding the 3-second trailing shadow hazard and arcing plasma voltage surges.
+
+## AI Assistance & Team Changes
+
+- Built with AI assistance (Antigravity) across iterative milestones: project setup, `960×540` canvas layout, scene art, interactive objects, unified controls, Level 1 core rules, interaction tests, HUD, results/retry, Level 2 layout & advanced rules, hazard behaviour, difficulty tuning, Level 2 goal, motion feedback, Web Audio cues, and level flow.
+
+## Open Issues
+
+- Live browser playthrough and console test execution were not run in this environment (`chrome_devtools` MCP server, `python`, and `npx` unavailable). Verify manually by opening `G0580/index.html` in a browser.
 
 | Check | Status | Notes |
 | :--- | :--- | :--- |
