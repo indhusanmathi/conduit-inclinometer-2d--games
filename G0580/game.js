@@ -20,7 +20,11 @@
     1: {
       nodeCount: 6,
       tutorial: true,
+      shadowDelay: 3.0,
       surgeBase: 2.6,
+      surgeMinInterval: 1.1,
+      surgeTelegraph: 0.9,
+      surgeActive: 0.45,
       constraint: { tightenTiltFactor: 1.0, requireActiveGrade: false, maxGradeTilt: 0.25 },
       points: [
         { x: 75, y: 85 },
@@ -35,7 +39,11 @@
     2: {
       nodeCount: 8,
       tutorial: false,
-      surgeBase: 1.75,
+      shadowDelay: 3.0,
+      surgeBase: 1.65,
+      surgeMinInterval: 0.95,
+      surgeTelegraph: 0.75,
+      surgeActive: 0.5,
       constraint: { tightenTiltFactor: 0.72, requireActiveGrade: true, maxGradeTilt: 0.16 },
       points: [
         { x: 70, y: 75 },
@@ -345,14 +353,15 @@
 
     // Arcing voltage surges (inactive during tutorial)
     if (!tutorialActive) {
+      const cfg = LEVEL_CONFIGS[currentLevel];
       surgeTimer -= dt;
       if (surgeTimer <= 0) {
-        surgeTimer = Math.max(1.1, 2.6 - gradedCount * 0.08);
+        surgeTimer = Math.max(cfg.surgeMinInterval, cfg.surgeBase - gradedCount * 0.08);
         const sx = 120 + Math.random() * (W - 240);
         surges.push({
           x: sx,
-          telegraph: 0.9,
-          active: 0.45,
+          telegraph: cfg.surgeTelegraph,
+          active: cfg.surgeActive,
           recovery: 0.4,
           width: 26
         });
