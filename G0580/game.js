@@ -21,6 +21,7 @@
       nodeCount: 6,
       tutorial: true,
       surgeBase: 2.6,
+      constraint: { tightenTiltFactor: 1.0, requireActiveGrade: false, maxGradeTilt: 0.25 },
       points: [
         { x: 75, y: 85 },
         { x: 865, y: 145 },
@@ -35,6 +36,7 @@
       nodeCount: 8,
       tutorial: false,
       surgeBase: 1.75,
+      constraint: { tightenTiltFactor: 0.72, requireActiveGrade: true, maxGradeTilt: 0.16 },
       points: [
         { x: 70, y: 75 },
         { x: 885, y: 170 },
@@ -273,7 +275,10 @@
     player.bobVel += moveInput * 1.45 * dt;
     applyInclinometerTrim(tiltInput, dt);
 
-    if (Math.abs(player.bobAngle) > MAX_TILT) {
+    const activeConstraint = LEVEL_CONFIGS[currentLevel].constraint;
+    const effectiveMaxTilt = MAX_TILT * activeConstraint.tightenTiltFactor;
+
+    if (Math.abs(player.bobAngle) > effectiveMaxTilt) {
       endGame("Plumb-bob tipped past safe inclinometer threshold!");
       return;
     }
@@ -316,7 +321,11 @@
 
       node.state = inBounds || pointerHover ? "selected" : "idle";
 
-      if (inBounds && (keys.has("Space") || Math.abs(player.bobAngle) < 0.25)) {
+      const canGrade = activeConstraint.requireActiveGrade
+        ? keys.has("Space") && Math.abs(player.bobAngle) < activeConstraint.maxGradeTilt
+        : keys.has("Space") || Math.abs(player.bobAngle) < activeConstraint.maxGradeTilt;
+
+      if (inBounds && canGrade) {
         node.state = "completed";
         firstHintCleared = true;
         gradedCount += 1;
@@ -692,8 +701,34 @@
     const noDoubleCreditOk = gradedCount === 1;
 
     keys.delete("Space");
-    resetGame();
+    resetGame(1);
     state = "idle";
     return { nearMissOk, validOk, noDoubleCreditOk, passed: nearMissOk && validOk && noDoubleCreditOk };
+  };
+
+  // Level 2 test: verifies old Level 1 passive-grade tactic fails and active Space + tight tilt succeeds
+  window.__G0580_TEST_L2__ = function runLevel2ConstraintTest() {
+    resetGame(2);
+    state = "playing";
+    const target = nodes[0];
+    player.dist = target.dist;
+    player.x = target.x;
+    player.y = target.y;
+    player.bobAngle = 0;
+
+    // Old tactic: passive coasting without Space
+    keys.delete("Space");
+    update(0.016);
+    const oldTacticBlocked = target.state !== "completed";
+
+    // New tactic: active Space + tight alignment
+    keys.add("Space");
+    update(0.016);
+    const newTacticPasses = target.state === "completed";
+
+    keys.delete("Space");
+    resetGame(1);
+    state = "idle";
+    return { oldTacticBlocked, newTacticPasses, passed: oldTacticBlocked && newTacticPasses };
   };
 })();
