@@ -353,6 +353,7 @@
           x: sx,
           telegraph: 0.9,
           active: 0.45,
+          recovery: 0.4,
           width: 26
         });
       }
@@ -361,13 +362,15 @@
         const s = surges[i];
         if (s.telegraph > 0) {
           s.telegraph -= dt;
-        } else {
+        } else if (s.active > 0) {
           s.active -= dt;
           if (Math.abs(player.x - s.x) < s.width * 0.65) {
             endGame("Struck by an arcing plasma voltage surge!");
             return;
           }
-          if (s.active <= 0) {
+        } else {
+          s.recovery -= dt;
+          if (s.recovery <= 0) {
             surges.splice(i, 1);
           }
         }
@@ -412,7 +415,7 @@
     ctx.clearRect(0, 0, W, H);
     drawBackground();
 
-    // Draw arcing voltage surges
+    // Draw arcing voltage surges (warning -> active -> recovery)
     for (const s of surges) {
       if (s.telegraph > 0) {
         ctx.fillStyle = "rgba(245, 158, 11, 0.18)";
@@ -424,7 +427,7 @@
         ctx.lineTo(s.x, H);
         ctx.stroke();
         ctx.setLineDash([]);
-      } else {
+      } else if (s.active > 0) {
         ctx.fillStyle = "rgba(244, 63, 94, 0.32)";
         ctx.fillRect(s.x - s.width / 2, 0, s.width, H);
         ctx.strokeStyle = "#fda4af";
@@ -435,6 +438,10 @@
           ctx.lineTo(s.x + (Math.random() - 0.5) * 16, y);
         }
         ctx.stroke();
+      } else {
+        // Recovery window: cooling discharge band (safe to pass)
+        ctx.fillStyle = "rgba(56, 189, 248, 0.12)";
+        ctx.fillRect(s.x - s.width / 2, 0, s.width, H);
       }
     }
 
@@ -730,5 +737,33 @@
     resetGame(1);
     state = "idle";
     return { oldTacticBlocked, newTacticPasses, passed: oldTacticBlocked && newTacticPasses };
+  };
+  // Hazard timing test: before (warning), during (active), after (recovery), and restart
+  window.__G0580_TEST_HAZARD__ = function runHazardTimingTest() {
+    resetGame(2);
+    state = "playing";
+    surges = [{ x: player.x, telegraph: 0.2, active: 0.45, recovery: 0.4, width: 26 }];
+
+    // 1. Just before (warning phase)
+    update(0.016);
+    const safeBefore = state === "playing";
+
+    // 2. During (active phase)
+    surges[0].telegraph = 0;
+    update(0.016);
+    const struckDuring = state === "gameover";
+
+    // 3. After (recovery phase)
+    resetGame(2);
+    state = "playing";
+    surges = [{ x: player.x, telegraph: 0, active: 0, recovery: 0.3, width: 26 }];
+    update(0.016);
+    const safeAfter = state === "playing";
+
+    // 4. Restart restores opening state
+    resetGame(2);
+    const resetOk = surges.length === 0 && surgeTimer === LEVEL_CONFIGS[2].surgeBase;
+    state = "idle";
+    return { safeBefore, struckDuring, safeAfter, resetOk, passed: safeBefore && struckDuring && safeAfter && resetOk };
   };
 })();
