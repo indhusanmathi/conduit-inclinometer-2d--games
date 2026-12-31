@@ -87,19 +87,31 @@
     return { x: trenchPoints[0].x, y: trenchPoints[0].y, angle: 0 };
   }
 
+  function createRelayNode(dist, pos) {
+    const resetValue = {
+      dist,
+      x: pos.x,
+      y: pos.y,
+      state: "idle"
+    };
+    return {
+      dist,
+      x: pos.x,
+      y: pos.y,
+      shape: { kind: "circle", radius: 11 },
+      state: "idle", // "idle" | "selected" | "completed"
+      pulse: Math.random() * Math.PI * 2,
+      resetValue
+    };
+  }
+
   function spawnNodes() {
     nodes = [];
     const count = 6;
     for (let i = 1; i <= count; i++) {
       const dist = (trenchTotalLen / (count + 1)) * i;
       const pos = sampleTrench(dist);
-      nodes.push({
-        dist,
-        x: pos.x,
-        y: pos.y,
-        graded: false,
-        pulse: Math.random() * Math.PI * 2
-      });
+      nodes.push(createRelayNode(dist, pos));
     }
   }
 
@@ -224,21 +236,27 @@
       }
     }
 
-    // Grade relay nodes
+    // Grade relay nodes (update idle / selected / completed states)
     for (const node of nodes) {
       node.pulse += dt * 4;
-      if (!node.graded && Math.abs(player.dist - node.dist) < 22) {
-        if (keys.has("Space") || Math.abs(player.bobAngle) < 0.25) {
-          node.graded = true;
-          firstHintCleared = true;
-          gradedCount += 1;
-          score += 250 + Math.round((1 - Math.abs(player.bobAngle) / MAX_TILT) * 150);
-        }
+      if (node.state === "completed") continue;
+
+      const inRange = Math.abs(player.dist - node.dist) < 22;
+      const pointerHover =
+        pointer.active && Math.hypot(pointer.x - node.x, pointer.y - node.y) <= node.shape.radius + 8;
+
+      node.state = inRange || pointerHover ? "selected" : "idle";
+
+      if (inRange && (keys.has("Space") || Math.abs(player.bobAngle) < 0.25)) {
+        node.state = "completed";
+        firstHintCleared = true;
+        gradedCount += 1;
+        score += 250 + Math.round((1 - Math.abs(player.bobAngle) / MAX_TILT) * 150);
       }
     }
 
-    // Respawn wave if all nodes graded
-    if (nodes.every((n) => n.graded)) {
+    // Respawn wave if all nodes completed
+    if (nodes.every((n) => n.state === "completed")) {
       score += 500;
       if (tutorialActive) {
         tutorialActive = false;
@@ -358,16 +376,41 @@
     trenchPoints.forEach((p, idx) => (idx === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y)));
     ctx.stroke();
 
-    // Draw relay grade nodes
+    // Draw relay grade nodes with distinct idle, selected, and completed states
     for (const node of nodes) {
-      const r = 9 + Math.sin(node.pulse) * 1.5;
-      ctx.beginPath();
-      ctx.arc(node.x, node.y, r, 0, Math.PI * 2);
-      ctx.fillStyle = node.graded ? "#10b981" : "#f59e0b";
-      ctx.fill();
-      ctx.lineWidth = 2;
-      ctx.strokeStyle = "#04101f";
-      ctx.stroke();
+      const baseR = node.shape.radius;
+      if (node.state === "completed") {
+        ctx.beginPath();
+        ctx.arc(node.x, node.y, baseR, 0, Math.PI * 2);
+        ctx.fillStyle = "#10b981";
+        ctx.fill();
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = "#ecfdf5";
+        ctx.stroke();
+      } else if (node.state === "selected") {
+        ctx.beginPath();
+        ctx.arc(node.x, node.y, baseR + 5, 0, Math.PI * 2);
+        ctx.strokeStyle = "#38bdf8";
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.arc(node.x, node.y, baseR, 0, Math.PI * 2);
+        ctx.fillStyle = "#fde047";
+        ctx.fill();
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = "#04101f";
+        ctx.stroke();
+      } else {
+        const r = baseR - 1 + Math.sin(node.pulse) * 1.5;
+        ctx.beginPath();
+        ctx.arc(node.x, node.y, r, 0, Math.PI * 2);
+        ctx.fillStyle = "#f59e0b";
+        ctx.fill();
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = "#04101f";
+        ctx.stroke();
+      }
     }
 
     // Draw trailing shadow hazard (only when active post-tutorial)
