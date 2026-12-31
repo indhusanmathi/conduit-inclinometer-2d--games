@@ -1,0 +1,409 @@
+(() => {
+  const canvas = document.getElementById("gameCanvas");
+  const ctx = canvas.getContext("2d");
+
+  const startBtn = document.getElementById("startBtn");
+  const overlay = document.getElementById("overlay");
+  const scoreVal = document.getElementById("scoreVal");
+  const gradedVal = document.getElementById("gradedVal");
+  const tiltVal = document.getElementById("tiltVal");
+  const shadowVal = document.getElementById("shadowVal");
+
+  const W = canvas.width;
+  const H = canvas.height;
+  const SHADOW_DELAY = 3.0; // seconds
+  const MAX_TILT = 0.78; // radians (~45 deg) before tipping
+
+  // Switchback trench segments (continuous polyline from top-left to bottom-right)
+  const trenchPoints = [
+    { x: 70, y: 95 },
+    { x: 780, y: 155 },
+    { x: 140, y: 270 },
+    { x: 810, y: 375 },
+    { x: 110, y: 490 },
+    { x: 830, y: 515 }
+  ];
+
+  const keys = new Set();
+  let state = "idle"; // idle | playing | gameover
+  let lastTime = 0;
+  let rafId = null;
+
+  let player = null;
+  let pathHistory = [];
+  let nodes = [];
+  let surges = [];
+  let surgeTimer = 0;
+  let score = 0;
+  let gradedCount = 0;
+  let runTime = 0;
+  let gameOverReason = "";
+
+  function buildSegments() {
+    const segs = [];
+    let totalLen = 0;
+    for (let i = 0; i < trenchPoints.length - 1; i++) {
+      const a = trenchPoints[i];
+      const b = trenchPoints[i + 1];
+      const dx = b.x - a.x;
+      const dy = b.y - a.y;
+      const len = Math.hypot(dx, dy);
+      const angle = Math.atan2(dy, dx);
+      segs.push({ a, b, dx, dy, len, angle, startDist: totalLen, endDist: totalLen + len });
+      totalLen += len;
+    }
+    return { segs, totalLen };
+  }
+
+  const { segs: trenchSegs, totalLen: trenchTotalLen } = buildSegments();
+
+  function sampleTrench(dist) {
+    const clamped = Math.max(0, Math.min(trenchTotalLen, dist));
+    for (const s of trenchSegs) {
+      if (clamped <= s.endDist || s === trenchSegs[trenchSegs.length - 1]) {
+        const t = (clamped - s.startDist) / s.len;
+        return {
+          x: s.a.x + s.dx * t,
+          y: s.a.y + s.dy * t,
+          angle: s.angle
+        };
+      }
+    }
+    return { x: trenchPoints[0].x, y: trenchPoints[0].y, angle: 0 };
+  }
+
+  function spawnNodes() {
+    nodes = [];
+    const count = 6;
+    for (let i = 1; i <= count; i++) {
+      const dist = (trenchTotalLen / (count + 1)) * i;
+      const pos = sampleTrench(dist);
+      nodes.push({
+        dist,
+        x: pos.x,
+        y: pos.y,
+        graded: false,
+        pulse: Math.random() * Math.PI * 2
+      });
+    }
+  }
+
+  function resetGame() {
+    player = {
+      dist: 40,
+      vel: 0,
+      bobAngle: 0,
+      bobVel: 0,
+      x: trenchPoints[0].x,
+      y: trenchPoints[0].y,
+      railAngle: trenchSegs[0].angle
+    };
+    pathHistory = [];
+    surges = [];
+    surgeTimer = 1.6;
+    score = 0;
+    gradedCount = 0;
+    runTime = 0;
+    gameOverReason = "";
+    spawnNodes();
+    updateHud();
+  }
+
+  function updateHud() {
+    scoreVal.textContent = String(Math.floor(score)).padStart(4, "0");
+    gradedVal.textContent = String(gradedCount);
+    const deg = ((player ? player.bobAngle : 0) * 180) / Math.PI;
+    tiltVal.textContent = `${deg.toFixed(1)}°`;
+    const remaining = Math.max(0, SHADOW_DELAY - runTime);
+    shadowVal.textContent = remaining > 0 ? `${remaining.toFixed(1)}s` : "ACTIVE";
+  }
+
+  function startGame() {
+    resetGame();
+    state = "playing";
+    overlay.classList.add("hidden");
+  }
+
+  function endGame(reason) {
+    state = "gameover";
+    gameOverReason = reason;
+    overlay.querySelector("h1").textContent = "RUN TERMINATED";
+    overlay.querySelector(".subtitle").textContent = `${reason} Final Score: ${Math.floor(score)} | Nodes Graded: ${gradedCount}`;
+    startBtn.textContent = "RETRY RUN";
+    overlay.classList.remove("hidden");
+  }
+
+  function update(dt) {
+    if (state !== "playing") return;
+
+    runTime += dt;
+
+    // Movement along trench
+    const moveInput =
+      (keys.has("ArrowRight") || keys.has("KeyD") ? 1 : 0) -
+      (keys.has("ArrowLeft") || keys.has("KeyA") ? 1 : 0);
+
+    const accel = 520;
+    const maxSpeed = 240;
+    player.vel += moveInput * accel * dt;
+    player.vel *= Math.pow(0.08, dt);
+    player.vel = Math.max(-maxSpeed, Math.min(maxSpeed, player.vel));
+
+    player.dist += player.vel * dt;
+    if (player.dist < 10) {
+      player.dist = 10;
+      player.vel = 0;
+    } else if (player.dist > trenchTotalLen - 10) {
+      player.dist = trenchTotalLen - 10;
+      player.vel = 0;
+    }
+
+    const pos = sampleTrench(player.dist);
+    player.x = pos.x;
+    player.y = pos.y;
+    player.railAngle = pos.angle;
+
+    // Plumb-bob pendulum physics: slope + acceleration + player counter-balance
+    const balanceInput =
+      (keys.has("ArrowUp") || keys.has("KeyW") ? -1 : 0) +
+      (keys.has("ArrowDown") || keys.has("KeyS") ? 1 : 0);
+
+    const slopeTorque = Math.sin(player.railAngle) * 2.2;
+    const accelTorque = (moveInput * 1.45);
+    const counterTorque = balanceInput * 3.1;
+    const restoring = -Math.sin(player.bobAngle) * 3.4;
+
+    player.bobVel += (slopeTorque + accelTorque + counterTorque + restoring) * dt;
+    player.bobVel *= Math.pow(0.18, dt);
+    player.bobAngle += player.bobVel * dt;
+
+    if (Math.abs(player.bobAngle) > MAX_TILT) {
+      endGame("Plumb-bob tipped past safe inclinometer threshold!");
+      return;
+    }
+
+    // Record path for 3-second trailing shadow hazard
+    pathHistory.push({ t: runTime, x: player.x, y: player.y });
+    while (pathHistory.length > 0 && runTime - pathHistory[0].t > SHADOW_DELAY + 0.5) {
+      pathHistory.shift();
+    }
+
+    // Check shadow hazard collision once active
+    if (runTime >= SHADOW_DELAY && pathHistory.length > 0) {
+      const targetTime = runTime - SHADOW_DELAY;
+      let shadowPos = pathHistory[0];
+      for (let i = 0; i < pathHistory.length; i++) {
+        if (pathHistory[i].t >= targetTime) {
+          shadowPos = pathHistory[i];
+          break;
+        }
+      }
+      const distToShadow = Math.hypot(player.x - shadowPos.x, player.y - shadowPos.y);
+      if (distToShadow < 18) {
+        endGame("Overtaken by the 3-second trailing shadow hazard!");
+        return;
+      }
+    }
+
+    // Grade relay nodes
+    for (const node of nodes) {
+      node.pulse += dt * 4;
+      if (!node.graded && Math.abs(player.dist - node.dist) < 22) {
+        if (keys.has("Space") || Math.abs(player.bobAngle) < 0.25) {
+          node.graded = true;
+          gradedCount += 1;
+          score += 250 + Math.round((1 - Math.abs(player.bobAngle) / MAX_TILT) * 150);
+        }
+      }
+    }
+
+    // Respawn wave if all nodes graded
+    if (nodes.every((n) => n.graded)) {
+      score += 500;
+      spawnNodes();
+    }
+
+    // Arcing voltage surges
+    surgeTimer -= dt;
+    if (surgeTimer <= 0) {
+      surgeTimer = Math.max(1.1, 2.6 - gradedCount * 0.08);
+      const sx = 120 + Math.random() * (W - 240);
+      surges.push({
+        x: sx,
+        telegraph: 0.9,
+        active: 0.45,
+        width: 26
+      });
+    }
+
+    for (let i = surges.length - 1; i >= 0; i--) {
+      const s = surges[i];
+      if (s.telegraph > 0) {
+        s.telegraph -= dt;
+      } else {
+        s.active -= dt;
+        if (Math.abs(player.x - s.x) < s.width * 0.65) {
+          endGame("Struck by an arcing plasma voltage surge!");
+          return;
+        }
+        if (s.active <= 0) {
+          surges.splice(i, 1);
+        }
+      }
+    }
+
+    score += dt * 15;
+    updateHud();
+  }
+
+  function draw() {
+    ctx.clearRect(0, 0, W, H);
+
+    // Subtle substation grid
+    ctx.strokeStyle = "rgba(30, 50, 77, 0.35)";
+    ctx.lineWidth = 1;
+    for (let x = 0; x < W; x += 45) {
+      ctx.beginPath();
+      ctx.moveTo(x, 0);
+      ctx.lineTo(x, H);
+      ctx.stroke();
+    }
+    for (let y = 0; y < H; y += 45) {
+      ctx.beginPath();
+      ctx.moveTo(0, y);
+      ctx.lineTo(W, y);
+      ctx.stroke();
+    }
+
+    // Draw arcing voltage surges
+    for (const s of surges) {
+      if (s.telegraph > 0) {
+        ctx.fillStyle = "rgba(245, 158, 11, 0.18)";
+        ctx.fillRect(s.x - s.width / 2, 0, s.width, H);
+        ctx.strokeStyle = "rgba(245, 158, 11, 0.7)";
+        ctx.setLineDash([6, 6]);
+        ctx.beginPath();
+        ctx.moveTo(s.x, 0);
+        ctx.lineTo(s.x, H);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      } else {
+        ctx.fillStyle = "rgba(244, 63, 94, 0.32)";
+        ctx.fillRect(s.x - s.width / 2, 0, s.width, H);
+        ctx.strokeStyle = "#fda4af";
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(s.x, 0);
+        for (let y = 20; y <= H; y += 28) {
+          ctx.lineTo(s.x + (Math.random() - 0.5) * 16, y);
+        }
+        ctx.stroke();
+      }
+    }
+
+    // Draw plasma-conduit switchback trench
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    ctx.strokeStyle = "#16263d";
+    ctx.lineWidth = 20;
+    ctx.beginPath();
+    trenchPoints.forEach((p, idx) => (idx === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y)));
+    ctx.stroke();
+
+    ctx.strokeStyle = "#38bdf8";
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    trenchPoints.forEach((p, idx) => (idx === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y)));
+    ctx.stroke();
+
+    // Draw relay grade nodes
+    for (const node of nodes) {
+      const r = 9 + Math.sin(node.pulse) * 1.5;
+      ctx.beginPath();
+      ctx.arc(node.x, node.y, r, 0, Math.PI * 2);
+      ctx.fillStyle = node.graded ? "#10b981" : "#f59e0b";
+      ctx.fill();
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = "#04101f";
+      ctx.stroke();
+    }
+
+    // Draw trailing shadow hazard
+    if (runTime >= SHADOW_DELAY && pathHistory.length > 0) {
+      const targetTime = runTime - SHADOW_DELAY;
+      let shadowPos = pathHistory[0];
+      for (let i = 0; i < pathHistory.length; i++) {
+        if (pathHistory[i].t >= targetTime) {
+          shadowPos = pathHistory[i];
+          break;
+        }
+      }
+      ctx.beginPath();
+      ctx.arc(shadowPos.x, shadowPos.y, 14, 0, Math.PI * 2);
+      ctx.fillStyle = "rgba(244, 63, 94, 0.35)";
+      ctx.fill();
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = "#f43f5e";
+      ctx.stroke();
+    }
+
+    // Draw player inclinometer rig & plumb-bob
+    if (player) {
+      ctx.save();
+      ctx.translate(player.x, player.y);
+
+      // Rig chassis
+      ctx.fillStyle = "#e2e8f0";
+      ctx.strokeStyle = "#38bdf8";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(0, 0, 12, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // Plumb-bob arm
+      const bobLen = 30;
+      const bx = Math.sin(player.bobAngle) * bobLen;
+      const by = -Math.cos(player.bobAngle) * bobLen;
+      ctx.strokeStyle = Math.abs(player.bobAngle) > MAX_TILT * 0.7 ? "#f43f5e" : "#f59e0b";
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(bx, by);
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.arc(bx, by, 6, 0, Math.PI * 2);
+      ctx.fillStyle = Math.abs(player.bobAngle) > MAX_TILT * 0.7 ? "#f43f5e" : "#fbbf24";
+      ctx.fill();
+
+      ctx.restore();
+    }
+  }
+
+  function loop(timestamp) {
+    const dt = Math.min(0.05, (timestamp - lastTime) / 1000 || 0);
+    lastTime = timestamp;
+
+    update(dt);
+    draw();
+
+    rafId = requestAnimationFrame(loop);
+  }
+
+  window.addEventListener("keydown", (e) => {
+    if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Space"].includes(e.code)) {
+      e.preventDefault();
+    }
+    keys.add(e.code);
+  });
+
+  window.addEventListener("keyup", (e) => {
+    keys.delete(e.code);
+  });
+
+  startBtn.addEventListener("click", startGame);
+
+  resetGame();
+  rafId = requestAnimationFrame(loop);
+})();

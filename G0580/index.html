@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>G0580 — Conduit Inclinometer</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="arcade-shell">
+    <header class="hud-bar">
+      <div class="hud-item">
+        <span class="hud-label">SCORE</span>
+        <span id="scoreVal" class="hud-value">0000</span>
+      </div>
+      <div class="hud-item">
+        <span class="hud-label">GRADED</span>
+        <span id="gradedVal" class="hud-value">0</span>
+      </div>
+      <div class="hud-item">
+        <span class="hud-label">PLUMB TILT</span>
+        <span id="tiltVal" class="hud-value">0.0°</span>
+      </div>
+      <div class="hud-item">
+        <span class="hud-label">SHADOW LAG</span>
+        <span id="shadowVal" class="hud-value">3.0s</span>
+      </div>
+    </header>
+
+    <div class="canvas-stage">
+      <canvas id="gameCanvas" width="900" height="560"></canvas>
+
+      <div id="overlay" class="overlay">
+        <div class="overlay-card">
+          <p class="eyebrow">SUBSTATION RELAY TRENCH // G0580</p>
+          <h1>CONDUIT INCLINOMETER</h1>
+          <p class="subtitle">
+            Balance the plumb-bob across plasma-conduit switchbacks. Grade every relay node without tipping your load, outrun the 3-second trailing shadow hazard, and dodge arcing voltage surges.
+          </p>
+          <div class="controls-grid">
+            <div><kbd>A</kbd> / <kbd>D</kbd> or <kbd>←</kbd> / <kbd>→</kbd> Move along trench</div>
+            <div><kbd>W</kbd> / <kbd>S</kbd> or <kbd>↑</kbd> / <kbd>↓</kbd> Counter-balance plumb-bob</div>
+            <div><kbd>SPACE</kbd> Grade node / Stabilize burst</div>
+          </div>
+          <button id="startBtn" type="button">START RUN</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="game.js"></script>
+</body>
+</html>
