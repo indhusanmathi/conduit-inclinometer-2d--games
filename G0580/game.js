@@ -51,6 +51,8 @@
   let gradedCount = 0;
   let runTime = 0;
   let gameOverReason = "";
+  let tutorialActive = true;
+  let firstHintCleared = false;
 
   function buildSegments() {
     const segs = [];
@@ -118,6 +120,8 @@
     gradedCount = 0;
     runTime = 0;
     gameOverReason = "";
+    tutorialActive = true;
+    firstHintCleared = false;
     spawnNodes();
     updateHud();
   }
@@ -127,8 +131,8 @@
     gradedVal.textContent = String(gradedCount);
     const deg = ((player ? player.bobAngle : 0) * 180) / Math.PI;
     tiltVal.textContent = `${deg.toFixed(1)}°`;
-    const remaining = Math.max(0, SHADOW_DELAY - runTime);
-    shadowVal.textContent = remaining > 0 ? `${remaining.toFixed(1)}s` : "ACTIVE";
+    const remaining = tutorialActive ? SHADOW_DELAY : Math.max(0, SHADOW_DELAY - runTime);
+    shadowVal.textContent = tutorialActive ? "SAFE" : (remaining > 0 ? `${remaining.toFixed(1)}s` : "ACTIVE");
   }
 
   function startGame() {
@@ -195,26 +199,28 @@
       return;
     }
 
-    // Record path for 3-second trailing shadow hazard
-    pathHistory.push({ t: runTime, x: player.x, y: player.y });
-    while (pathHistory.length > 0 && runTime - pathHistory[0].t > SHADOW_DELAY + 0.5) {
-      pathHistory.shift();
-    }
-
-    // Check shadow hazard collision once active
-    if (runTime >= SHADOW_DELAY && pathHistory.length > 0) {
-      const targetTime = runTime - SHADOW_DELAY;
-      let shadowPos = pathHistory[0];
-      for (let i = 0; i < pathHistory.length; i++) {
-        if (pathHistory[i].t >= targetTime) {
-          shadowPos = pathHistory[i];
-          break;
-        }
+    // Record path for 3-second trailing shadow hazard (inactive during tutorial)
+    if (!tutorialActive) {
+      pathHistory.push({ t: runTime, x: player.x, y: player.y });
+      while (pathHistory.length > 0 && runTime - pathHistory[0].t > SHADOW_DELAY + 0.5) {
+        pathHistory.shift();
       }
-      const distToShadow = Math.hypot(player.x - shadowPos.x, player.y - shadowPos.y);
-      if (distToShadow < 18) {
-        endGame("Overtaken by the 3-second trailing shadow hazard!");
-        return;
+
+      // Check shadow hazard collision once active
+      if (runTime >= SHADOW_DELAY && pathHistory.length > 0) {
+        const targetTime = runTime - SHADOW_DELAY;
+        let shadowPos = pathHistory[0];
+        for (let i = 0; i < pathHistory.length; i++) {
+          if (pathHistory[i].t >= targetTime) {
+            shadowPos = pathHistory[i];
+            break;
+          }
+        }
+        const distToShadow = Math.hypot(player.x - shadowPos.x, player.y - shadowPos.y);
+        if (distToShadow < 18) {
+          endGame("Overtaken by the 3-second trailing shadow hazard!");
+          return;
+        }
       }
     }
 
@@ -224,6 +230,7 @@
       if (!node.graded && Math.abs(player.dist - node.dist) < 22) {
         if (keys.has("Space") || Math.abs(player.bobAngle) < 0.25) {
           node.graded = true;
+          firstHintCleared = true;
           gradedCount += 1;
           score += 250 + Math.round((1 - Math.abs(player.bobAngle) / MAX_TILT) * 150);
         }
@@ -233,34 +240,41 @@
     // Respawn wave if all nodes graded
     if (nodes.every((n) => n.graded)) {
       score += 500;
+      if (tutorialActive) {
+        tutorialActive = false;
+        runTime = 0;
+        pathHistory = [];
+      }
       spawnNodes();
     }
 
-    // Arcing voltage surges
-    surgeTimer -= dt;
-    if (surgeTimer <= 0) {
-      surgeTimer = Math.max(1.1, 2.6 - gradedCount * 0.08);
-      const sx = 120 + Math.random() * (W - 240);
-      surges.push({
-        x: sx,
-        telegraph: 0.9,
-        active: 0.45,
-        width: 26
-      });
-    }
+    // Arcing voltage surges (inactive during tutorial)
+    if (!tutorialActive) {
+      surgeTimer -= dt;
+      if (surgeTimer <= 0) {
+        surgeTimer = Math.max(1.1, 2.6 - gradedCount * 0.08);
+        const sx = 120 + Math.random() * (W - 240);
+        surges.push({
+          x: sx,
+          telegraph: 0.9,
+          active: 0.45,
+          width: 26
+        });
+      }
 
-    for (let i = surges.length - 1; i >= 0; i--) {
-      const s = surges[i];
-      if (s.telegraph > 0) {
-        s.telegraph -= dt;
-      } else {
-        s.active -= dt;
-        if (Math.abs(player.x - s.x) < s.width * 0.65) {
-          endGame("Struck by an arcing plasma voltage surge!");
-          return;
-        }
-        if (s.active <= 0) {
-          surges.splice(i, 1);
+      for (let i = surges.length - 1; i >= 0; i--) {
+        const s = surges[i];
+        if (s.telegraph > 0) {
+          s.telegraph -= dt;
+        } else {
+          s.active -= dt;
+          if (Math.abs(player.x - s.x) < s.width * 0.65) {
+            endGame("Struck by an arcing plasma voltage surge!");
+            return;
+          }
+          if (s.active <= 0) {
+            surges.splice(i, 1);
+          }
         }
       }
     }
@@ -269,24 +283,39 @@
     updateHud();
   }
 
-  function draw() {
-    ctx.clearRect(0, 0, W, H);
+  function drawBackground() {
+    // Low-contrast substation relay trench backdrop
+    const bgGrad = ctx.createLinearGradient(0, 0, 0, H);
+    bgGrad.addColorStop(0, "#04070d");
+    bgGrad.addColorStop(1, "#09111e");
+    ctx.fillStyle = bgGrad;
+    ctx.fillRect(0, 0, W, H);
 
-    // Subtle substation grid
-    ctx.strokeStyle = "rgba(30, 50, 77, 0.35)";
+    // Muted structural girders & recessed junction panels
+    ctx.fillStyle = "rgba(18, 30, 48, 0.45)";
+    for (let x = 60; x < W; x += 180) {
+      ctx.fillRect(x, 0, 18, H);
+    }
+
+    ctx.strokeStyle = "rgba(26, 44, 70, 0.3)";
     ctx.lineWidth = 1;
-    for (let x = 0; x < W; x += 45) {
+    for (let x = 0; x < W; x += 48) {
       ctx.beginPath();
       ctx.moveTo(x, 0);
       ctx.lineTo(x, H);
       ctx.stroke();
     }
-    for (let y = 0; y < H; y += 45) {
+    for (let y = 0; y < H; y += 48) {
       ctx.beginPath();
       ctx.moveTo(0, y);
       ctx.lineTo(W, y);
       ctx.stroke();
     }
+  }
+
+  function draw() {
+    ctx.clearRect(0, 0, W, H);
+    drawBackground();
 
     // Draw arcing voltage surges
     for (const s of surges) {
@@ -341,8 +370,8 @@
       ctx.stroke();
     }
 
-    // Draw trailing shadow hazard
-    if (runTime >= SHADOW_DELAY && pathHistory.length > 0) {
+    // Draw trailing shadow hazard (only when active post-tutorial)
+    if (!tutorialActive && runTime >= SHADOW_DELAY && pathHistory.length > 0) {
       const targetTime = runTime - SHADOW_DELAY;
       let shadowPos = pathHistory[0];
       for (let i = 0; i < pathHistory.length; i++) {
@@ -390,6 +419,27 @@
       ctx.fillStyle = Math.abs(player.bobAngle) > MAX_TILT * 0.7 ? "#f43f5e" : "#fbbf24";
       ctx.fill();
 
+      ctx.restore();
+    }
+
+    // First interaction hint (removed after first node is graded)
+    if (tutorialActive && !firstHintCleared && nodes.length > 0) {
+      const first = nodes[0];
+      ctx.save();
+      ctx.fillStyle = "rgba(7, 11, 18, 0.88)";
+      ctx.strokeStyle = "#38bdf8";
+      ctx.lineWidth = 1.5;
+      const boxW = 240;
+      const boxH = 28;
+      const bx = Math.min(W - boxW - 12, Math.max(12, first.x - boxW / 2));
+      const by = Math.max(12, first.y - 46);
+      ctx.fillRect(bx, by, boxW, boxH);
+      ctx.strokeRect(bx, by, boxW, boxH);
+      ctx.fillStyle = "#e2e8f0";
+      ctx.font = "600 12px Segoe UI, sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText("ALIGN BOB & PRESS [SPACE] TO GRADE", bx + boxW / 2, by + boxH / 2);
       ctx.restore();
     }
   }
