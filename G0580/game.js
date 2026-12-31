@@ -15,6 +15,9 @@
   const H = canvas.height;
   const SHADOW_DELAY = 3.0; // seconds
   const MAX_TILT = 0.78; // radians (~45 deg) before tipping
+  const prefersReducedMotion =
+    typeof window.matchMedia === "function" &&
+    window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
   const LEVEL_CONFIGS = {
     1: {
@@ -349,9 +352,14 @@
 
       if (inBounds && canGrade) {
         node.state = "completed";
+        node.feedbackTimer = 0.45;
+        node.feedbackKind = "success";
         firstHintCleared = true;
         gradedCount += 1;
         score += 250 + Math.round((1 - Math.abs(player.bobAngle) / MAX_TILT) * 150);
+      } else if (inBounds && keys.has("Space") && !canGrade) {
+        node.feedbackTimer = 0.35;
+        node.feedbackKind = "invalid";
       }
     }
 
@@ -494,35 +502,56 @@
     trenchPoints.forEach((p, idx) => (idx === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y)));
     ctx.stroke();
 
-    // Draw relay grade nodes with distinct idle, selected, and completed states
+    // Draw relay grade nodes with distinct idle, selected, completed states & motion feedback
     for (const node of nodes) {
+      if (node.feedbackTimer > 0) {
+        node.feedbackTimer = Math.max(0, node.feedbackTimer - 0.016);
+      }
       const baseR = node.shape.radius;
+      const shakeX =
+        !prefersReducedMotion && node.feedbackKind === "invalid" && node.feedbackTimer > 0
+          ? Math.sin(node.feedbackTimer * 60) * 4
+          : 0;
+      const nx = node.x + shakeX;
+
       if (node.state === "completed") {
         ctx.beginPath();
-        ctx.arc(node.x, node.y, baseR, 0, Math.PI * 2);
+        ctx.arc(nx, node.y, baseR, 0, Math.PI * 2);
         ctx.fillStyle = "#10b981";
         ctx.fill();
         ctx.lineWidth = 2;
         ctx.strokeStyle = "#ecfdf5";
         ctx.stroke();
+
+        // Clear expanding success outline
+        if (node.feedbackKind === "success" && node.feedbackTimer > 0) {
+          const progress = 1 - node.feedbackTimer / 0.45;
+          const ringR = prefersReducedMotion ? baseR + 6 : baseR + 4 + progress * 14;
+          ctx.beginPath();
+          ctx.arc(nx, node.y, ringR, 0, Math.PI * 2);
+          ctx.strokeStyle = `rgba(16, 185, 129, ${1 - progress * 0.7})`;
+          ctx.lineWidth = 2.5;
+          ctx.stroke();
+        }
       } else if (node.state === "selected") {
         ctx.beginPath();
-        ctx.arc(node.x, node.y, baseR + 5, 0, Math.PI * 2);
-        ctx.strokeStyle = "#38bdf8";
+        ctx.arc(nx, node.y, baseR + 5, 0, Math.PI * 2);
+        ctx.strokeStyle = node.feedbackKind === "invalid" && node.feedbackTimer > 0 ? "#f43f5e" : "#38bdf8";
         ctx.lineWidth = 2;
         ctx.stroke();
 
         ctx.beginPath();
-        ctx.arc(node.x, node.y, baseR, 0, Math.PI * 2);
+        ctx.arc(nx, node.y, baseR, 0, Math.PI * 2);
         ctx.fillStyle = "#fde047";
         ctx.fill();
         ctx.lineWidth = 2;
         ctx.strokeStyle = "#04101f";
         ctx.stroke();
       } else {
-        const r = baseR - 1 + Math.sin(node.pulse) * 1.5;
+        const pulseOffset = prefersReducedMotion ? 0 : Math.sin(node.pulse) * 1.5;
+        const r = baseR - 1 + pulseOffset;
         ctx.beginPath();
-        ctx.arc(node.x, node.y, r, 0, Math.PI * 2);
+        ctx.arc(nx, node.y, r, 0, Math.PI * 2);
         ctx.fillStyle = "#f59e0b";
         ctx.fill();
         ctx.lineWidth = 2;
