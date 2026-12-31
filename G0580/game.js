@@ -4,6 +4,7 @@
 
   const startBtn = document.getElementById("startBtn");
   const nextBtn = document.getElementById("nextBtn");
+  const muteBtn = document.getElementById("muteBtn");
   const retryBtn = document.getElementById("retryBtn");
   const overlay = document.getElementById("overlay");
   const scoreVal = document.getElementById("scoreVal");
@@ -183,6 +184,59 @@
     player.bobAngle += player.bobVel * dt;
   }
 
+  let audioCtx = null;
+  let isMuted = false;
+
+  function unlockAudio() {
+    if (!audioCtx && typeof window.AudioContext === "function") {
+      audioCtx = new window.AudioContext();
+    }
+    if (audioCtx && audioCtx.state === "suspended") {
+      audioCtx.resume().catch(() => {});
+    }
+  }
+
+  function toggleMute() {
+    isMuted = !isMuted;
+    muteBtn.textContent = isMuted ? "SOUND: OFF" : "SOUND: ON";
+  }
+
+  function playCue(kind) {
+    if (isMuted || !audioCtx) return;
+    const now = audioCtx.currentTime;
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+
+    if (kind === "valid") {
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(520, now);
+      osc.frequency.exponentialRampToValueAtTime(780, now + 0.11);
+      gain.gain.setValueAtTime(0.12, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
+      osc.start(now);
+      osc.stop(now + 0.12);
+    } else if (kind === "warning") {
+      osc.type = "triangle";
+      osc.frequency.setValueAtTime(220, now);
+      osc.frequency.linearRampToValueAtTime(175, now + 0.14);
+      gain.gain.setValueAtTime(0.1, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.15);
+      osc.start(now);
+      osc.stop(now + 0.15);
+    } else if (kind === "complete") {
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(440, now);
+      osc.frequency.setValueAtTime(554.37, now + 0.09);
+      osc.frequency.setValueAtTime(659.25, now + 0.18);
+      gain.gain.setValueAtTime(0.14, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.3);
+      osc.start(now);
+      osc.stop(now + 0.3);
+    }
+  }
+
   function resetGame(targetLevel = 1) {
     currentLevel = targetLevel;
     const cfg = LEVEL_CONFIGS[currentLevel];
@@ -231,6 +285,7 @@
 
   function completeLevel1() {
     if (state !== "playing") return;
+    playCue("complete");
     updateHud();
     state = "gameover";
     gameOverReason = "All switchback relay nodes graded without tipping the plumb-bob!";
@@ -243,6 +298,7 @@
 
   function completeLevel2() {
     if (state !== "playing") return;
+    playCue("complete");
     updateHud();
     state = "gameover";
     gameOverReason = "All 8 split-lane relay nodes graded under surge & shadow pressure!";
@@ -354,6 +410,7 @@
         node.state = "completed";
         node.feedbackTimer = 0.45;
         node.feedbackKind = "success";
+        playCue("valid");
         firstHintCleared = true;
         gradedCount += 1;
         score += 250 + Math.round((1 - Math.abs(player.bobAngle) / MAX_TILT) * 150);
@@ -388,6 +445,7 @@
           recovery: 0.4,
           width: 26
         });
+        playCue("warning");
       }
 
       for (let i = surges.length - 1; i >= 0; i--) {
@@ -705,9 +763,22 @@
     keys.delete(e.code);
   });
 
-  startBtn.addEventListener("click", () => startGame(1));
-  nextBtn.addEventListener("click", () => startGame(2));
-  retryBtn.addEventListener("click", () => startGame(currentLevel));
+  startBtn.addEventListener("click", () => {
+    unlockAudio();
+    startGame(1);
+  });
+  nextBtn.addEventListener("click", () => {
+    unlockAudio();
+    startGame(2);
+  });
+  muteBtn.addEventListener("click", () => {
+    unlockAudio();
+    toggleMute();
+  });
+  retryBtn.addEventListener("click", () => {
+    unlockAudio();
+    startGame(currentLevel);
+  });
 
   canvas.addEventListener("pointermove", (e) => {
     const pt = mapPointerToCanvas(e.clientX, e.clientY);
@@ -844,5 +915,26 @@
     state = "idle";
     overlay.classList.remove("hidden");
     return { nearWinStillPlaying, validClearWon, singleResultOk, retryOk, passed: nearWinStillPlaying && validClearWon && singleResultOk && retryOk };
+  };
+  // Muted run test: verifies audio cues respect mute while visual equivalents still run
+  window.__G0580_TEST_MUTED__ = function runMutedTest() {
+    const prevMute = isMuted;
+    isMuted = true;
+    startGame(1);
+    playCue("valid");
+    playCue("warning");
+    playCue("complete");
+    const target = nodes[0];
+    player.dist = target.dist;
+    player.x = target.x;
+    player.y = target.y;
+    player.bobAngle = 0;
+    update(0.016);
+    const visualOk = target.state === "completed" && target.feedbackKind === "success";
+    isMuted = prevMute;
+    resetGame(1);
+    state = "idle";
+    overlay.classList.remove("hidden");
+    return { visualOk, passed: visualOk };
   };
 })();

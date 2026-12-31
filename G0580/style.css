@@ -101,6 +101,11 @@ body {
   gap: 14px;
 }
 
+.control-actions {
+  display: flex;
+  gap: 8px;
+}
+
 .retry-btn {
   background: #172338;
   color: var(--cyan);
