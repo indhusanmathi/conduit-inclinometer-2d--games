@@ -3,6 +3,7 @@
   const ctx = canvas.getContext("2d");
 
   const startBtn = document.getElementById("startBtn");
+  const nextBtn = document.getElementById("nextBtn");
   const retryBtn = document.getElementById("retryBtn");
   const overlay = document.getElementById("overlay");
   const scoreVal = document.getElementById("scoreVal");
@@ -15,15 +16,44 @@
   const SHADOW_DELAY = 3.0; // seconds
   const MAX_TILT = 0.78; // radians (~45 deg) before tipping
 
-  // Switchback trench segments (continuous polyline within 960x540 logical canvas)
-  const trenchPoints = [
-    { x: 75, y: 85 },
-    { x: 865, y: 145 },
-    { x: 115, y: 255 },
-    { x: 880, y: 360 },
-    { x: 95, y: 465 },
-    { x: 885, y: 495 }
-  ];
+  const LEVEL_CONFIGS = {
+    1: {
+      nodeCount: 6,
+      tutorial: true,
+      surgeBase: 2.6,
+      points: [
+        { x: 75, y: 85 },
+        { x: 865, y: 145 },
+        { x: 115, y: 255 },
+        { x: 880, y: 360 },
+        { x: 95, y: 465 },
+        { x: 885, y: 495 }
+      ],
+      splitLane: null
+    },
+    2: {
+      nodeCount: 8,
+      tutorial: false,
+      surgeBase: 1.75,
+      points: [
+        { x: 70, y: 75 },
+        { x: 885, y: 170 },
+        { x: 95, y: 295 },
+        { x: 875, y: 410 },
+        { x: 110, y: 495 },
+        { x: 885, y: 505 }
+      ],
+      splitLane: [
+        { x: 240, y: 120 },
+        { x: 720, y: 215 },
+        { x: 260, y: 335 },
+        { x: 740, y: 445 }
+      ]
+    }
+  };
+
+  let currentLevel = 1;
+  let trenchPoints = LEVEL_CONFIGS[1].points;
 
   const pointer = { active: false, x: W / 2, y: H / 2 };
 
@@ -70,7 +100,7 @@
     return { segs, totalLen };
   }
 
-  const { segs: trenchSegs, totalLen: trenchTotalLen } = buildSegments();
+  let { segs: trenchSegs, totalLen: trenchTotalLen } = buildSegments();
 
   function sampleTrench(dist) {
     const clamped = Math.max(0, Math.min(trenchTotalLen, dist));
@@ -107,7 +137,7 @@
 
   function spawnNodes() {
     nodes = [];
-    const count = 6;
+    const count = LEVEL_CONFIGS[currentLevel].nodeCount;
     for (let i = 1; i <= count; i++) {
       const dist = (trenchTotalLen / (count + 1)) * i;
       const pos = sampleTrench(dist);
@@ -140,7 +170,12 @@
     player.bobAngle += player.bobVel * dt;
   }
 
-  function resetGame() {
+  function resetGame(targetLevel = 1) {
+    currentLevel = targetLevel;
+    const cfg = LEVEL_CONFIGS[currentLevel];
+    trenchPoints = cfg.points;
+    ({ segs: trenchSegs, totalLen: trenchTotalLen } = buildSegments());
+
     player = {
       dist: 40,
       vel: 0,
@@ -152,13 +187,15 @@
     };
     pathHistory = [];
     surges = [];
-    surgeTimer = 1.6;
+    keys.clear();
+    surgeTimer = cfg.surgeBase;
     score = 0;
     gradedCount = 0;
     runTime = 0;
     gameOverReason = "";
-    tutorialActive = true;
-    firstHintCleared = false;
+    tutorialActive = cfg.tutorial;
+    firstHintCleared = !cfg.tutorial;
+    nextBtn.classList.add("hidden");
     spawnNodes();
     updateHud();
   }
@@ -173,8 +210,8 @@
     shadowVal.textContent = tutorialActive ? "SAFE" : (remaining > 0 ? `${remaining.toFixed(1)}s` : "ACTIVE");
   }
 
-  function startGame() {
-    resetGame();
+  function startGame(targetLevel = 1) {
+    resetGame(targetLevel);
     state = "playing";
     overlay.classList.add("hidden");
   }
@@ -186,6 +223,7 @@
     overlay.querySelector("h1").textContent = "LEVEL 1 COMPLETE";
     overlay.querySelector(".subtitle").textContent = `${gameOverReason} Final Score: ${Math.floor(score)} | Nodes Graded: ${gradedCount}`;
     startBtn.textContent = "PLAY AGAIN";
+    nextBtn.classList.remove("hidden");
     overlay.classList.remove("hidden");
   }
 
@@ -196,6 +234,7 @@
     overlay.querySelector("h1").textContent = "RUN TERMINATED";
     overlay.querySelector(".subtitle").textContent = `${reason} Final Score: ${Math.floor(score)} | Nodes Graded: ${gradedCount}`;
     startBtn.textContent = "RETRY RUN";
+    nextBtn.classList.add("hidden");
     overlay.classList.remove("hidden");
   }
 
@@ -390,6 +429,16 @@
       }
     }
 
+    // Draw split-lane auxiliary conduit in Level 2
+    const splitLane = LEVEL_CONFIGS[currentLevel].splitLane;
+    if (splitLane) {
+      ctx.strokeStyle = "rgba(245, 158, 11, 0.35)";
+      ctx.lineWidth = 10;
+      ctx.beginPath();
+      splitLane.forEach((p, idx) => (idx === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y)));
+      ctx.stroke();
+    }
+
     // Draw plasma-conduit switchback trench
     ctx.lineCap = "round";
     ctx.lineJoin = "round";
@@ -577,7 +626,7 @@
       e.preventDefault();
     }
     if (e.code === "KeyR") {
-      startGame();
+      startGame(currentLevel);
       return;
     }
     keys.add(e.code);
@@ -587,8 +636,9 @@
     keys.delete(e.code);
   });
 
-  startBtn.addEventListener("click", startGame);
-  retryBtn.addEventListener("click", startGame);
+  startBtn.addEventListener("click", () => startGame(1));
+  nextBtn.addEventListener("click", () => startGame(2));
+  retryBtn.addEventListener("click", () => startGame(currentLevel));
 
   canvas.addEventListener("pointermove", (e) => {
     const pt = mapPointerToCanvas(e.clientX, e.clientY);

@@ -190,6 +190,28 @@ kbd {
   color: var(--cyan);
 }
 
+.overlay-actions {
+  display: flex;
+  justify-content: center;
+  gap: 12px;
+}
+
+.next-btn {
+  background: linear-gradient(135deg, #10b981, #34d399);
+  color: #04101f;
+  border: none;
+  border-radius: 8px;
+  padding: 12px 24px;
+  font-size: 15px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  cursor: pointer;
+}
+
+.next-btn.hidden {
+  display: none;
+}
+
 #startBtn {
   background: linear-gradient(135deg, #0284c7, #38bdf8);
   color: #04101f;
