@@ -227,6 +227,7 @@
   }
 
   function completeLevel1() {
+    if (state !== "playing") return;
     updateHud();
     state = "gameover";
     gameOverReason = "All switchback relay nodes graded without tipping the plumb-bob!";
@@ -237,7 +238,20 @@
     overlay.classList.remove("hidden");
   }
 
+  function completeLevel2() {
+    if (state !== "playing") return;
+    updateHud();
+    state = "gameover";
+    gameOverReason = "All 8 split-lane relay nodes graded under surge & shadow pressure!";
+    overlay.querySelector("h1").textContent = "LEVEL 2 COMPLETE";
+    overlay.querySelector(".subtitle").textContent = `${gameOverReason} Final Score: ${Math.floor(score)} | Nodes Graded: ${gradedCount}`;
+    startBtn.textContent = "PLAY AGAIN";
+    nextBtn.classList.add("hidden");
+    overlay.classList.remove("hidden");
+  }
+
   function endGame(reason) {
+    if (state !== "playing") return;
     updateHud(); // freeze final readout on completion/termination
     state = "gameover";
     gameOverReason = reason;
@@ -341,14 +355,15 @@
       }
     }
 
-    // Detect Level 1 win or respawn wave if all nodes completed
+    // Detect Level 1 or Level 2 win when all nodes are completed
     if (nodes.every((n) => n.state === "completed")) {
       score += 500;
       if (tutorialActive) {
         completeLevel1();
-        return;
+      } else {
+        completeLevel2();
       }
-      spawnNodes();
+      return;
     }
 
     // Arcing voltage surges (inactive during tutorial)
@@ -774,5 +789,31 @@
     const resetOk = surges.length === 0 && surgeTimer === LEVEL_CONFIGS[2].surgeBase;
     state = "idle";
     return { safeBefore, struckDuring, safeAfter, resetOk, passed: safeBefore && struckDuring && safeAfter && resetOk };
+  };
+  // Level 2 final victory test: near win, valid clear, single result, and retry
+  window.__G0580_TEST_L2_GOAL__ = function runLevel2GoalTest() {
+    startGame(2);
+    for (let i = 0; i < nodes.length - 1; i++) {
+      nodes[i].state = "completed";
+    }
+    update(0.016);
+    const nearWinStillPlaying = state === "playing";
+
+    nodes[nodes.length - 1].state = "completed";
+    update(0.016);
+    const validClearWon = state === "gameover" && overlay.querySelector("h1").textContent === "LEVEL 2 COMPLETE";
+
+    // Ensure only one result appears
+    endGame("Should not overwrite victory");
+    const singleResultOk = overlay.querySelector("h1").textContent === "LEVEL 2 COMPLETE";
+
+    // Retry resets cleanly
+    startGame(2);
+    const retryOk = state === "playing" && nodes.every((n) => n.state === "idle");
+
+    resetGame(1);
+    state = "idle";
+    overlay.classList.remove("hidden");
+    return { nearWinStillPlaying, validClearWon, singleResultOk, retryOk, passed: nearWinStillPlaying && validClearWon && singleResultOk && retryOk };
   };
 })();
