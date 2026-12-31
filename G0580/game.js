@@ -252,18 +252,20 @@
       }
     }
 
-    // Grade relay nodes (update idle / selected / completed states)
+    // Grade relay nodes using sprite bounds, exact state checks, and double-credit prevention
+    const playerRadius = 12;
     for (const node of nodes) {
       node.pulse += dt * 4;
       if (node.state === "completed") continue;
 
-      const inRange = Math.abs(player.dist - node.dist) < 22;
+      const distToNode = Math.hypot(player.x - node.x, player.y - node.y);
+      const inBounds = distToNode <= playerRadius + node.shape.radius;
       const pointerHover =
         pointer.active && Math.hypot(pointer.x - node.x, pointer.y - node.y) <= node.shape.radius + 8;
 
-      node.state = inRange || pointerHover ? "selected" : "idle";
+      node.state = inBounds || pointerHover ? "selected" : "idle";
 
-      if (inRange && (keys.has("Space") || Math.abs(player.bobAngle) < 0.25)) {
+      if (inBounds && (keys.has("Space") || Math.abs(player.bobAngle) < 0.25)) {
         node.state = "completed";
         firstHintCleared = true;
         gradedCount += 1;
@@ -597,4 +599,36 @@
 
   resetGame();
   rafId = requestAnimationFrame(loop);
+
+  // Expose interaction test helper for console verification:
+  // tests valid action, near miss, and held input (no double credit)
+  window.__G0580_TEST__ = function runInteractionTests() {
+    resetGame();
+    state = "playing";
+    const target = nodes[0];
+
+    // 1. Near miss: just outside sprite bounds (12 + 11 = 23px)
+    player.x = target.x + 30;
+    player.y = target.y;
+    player.bobAngle = 0;
+    keys.add("Space");
+    update(0.016);
+    const nearMissOk = target.state !== "completed" && gradedCount === 0;
+
+    // 2. Valid action: within sprite bounds
+    player.dist = target.dist;
+    player.x = target.x;
+    player.y = target.y;
+    update(0.016);
+    const validOk = target.state === "completed" && gradedCount === 1;
+
+    // 3. Held input: Space still held on next frame must not double credit
+    update(0.016);
+    const noDoubleCreditOk = gradedCount === 1;
+
+    keys.delete("Space");
+    resetGame();
+    state = "idle";
+    return { nearMissOk, validOk, noDoubleCreditOk, passed: nearMissOk && validOk && noDoubleCreditOk };
+  };
 })();
