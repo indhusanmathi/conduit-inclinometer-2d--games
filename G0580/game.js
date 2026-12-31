@@ -95,6 +95,7 @@
   let gradedCount = 0;
   let runTime = 0;
   let gameOverReason = "";
+  let overlayMode = "start"; // "start" | "win" | "loss"
   let tutorialActive = true;
   let firstHintCleared = false;
 
@@ -288,6 +289,7 @@
     playCue("complete");
     updateHud();
     state = "gameover";
+    overlayMode = "win";
     gameOverReason = "All switchback relay nodes graded without tipping the plumb-bob!";
     overlay.querySelector("h1").textContent = "LEVEL 1 COMPLETE";
     overlay.querySelector(".subtitle").textContent = `${gameOverReason} Final Score: ${Math.floor(score)} | Nodes Graded: ${gradedCount}`;
@@ -301,6 +303,7 @@
     playCue("complete");
     updateHud();
     state = "gameover";
+    overlayMode = "win";
     gameOverReason = "All 8 split-lane relay nodes graded under surge & shadow pressure!";
     overlay.querySelector("h1").textContent = "LEVEL 2 COMPLETE";
     overlay.querySelector(".subtitle").textContent = `${gameOverReason} Final Score: ${Math.floor(score)} | Nodes Graded: ${gradedCount}`;
@@ -313,10 +316,11 @@
     if (state !== "playing") return;
     updateHud(); // freeze final readout on completion/termination
     state = "gameover";
+    overlayMode = "loss";
     gameOverReason = reason;
     overlay.querySelector("h1").textContent = "RUN TERMINATED";
     overlay.querySelector(".subtitle").textContent = `${reason} Final Score: ${Math.floor(score)} | Nodes Graded: ${gradedCount}`;
-    startBtn.textContent = "RETRY RUN";
+    startBtn.textContent = "RETRY STAGE";
     nextBtn.classList.add("hidden");
     overlay.classList.remove("hidden");
   }
@@ -765,7 +769,7 @@
 
   startBtn.addEventListener("click", () => {
     unlockAudio();
-    startGame(1);
+    startGame(overlayMode === "loss" ? currentLevel : 1);
   });
   nextBtn.addEventListener("click", () => {
     unlockAudio();
