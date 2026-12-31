@@ -165,7 +165,8 @@
 
   function updateHud() {
     scoreVal.textContent = String(Math.floor(score)).padStart(4, "0");
-    gradedVal.textContent = String(gradedCount);
+    const completedInWave = nodes.filter((n) => n.state === "completed").length;
+    gradedVal.textContent = `${completedInWave} / ${nodes.length}`;
     const deg = ((player ? player.bobAngle : 0) * 180) / Math.PI;
     tiltVal.textContent = `${deg.toFixed(1)}°`;
     const remaining = tutorialActive ? SHADOW_DELAY : Math.max(0, SHADOW_DELAY - runTime);
@@ -179,6 +180,7 @@
   }
 
   function endGame(reason) {
+    updateHud(); // freeze final readout on completion/termination
     state = "gameover";
     gameOverReason = reason;
     overlay.querySelector("h1").textContent = "RUN TERMINATED";
