@@ -115,6 +115,31 @@
     }
   }
 
+  function getEquivalentTiltInput() {
+    const keyTilt =
+      (keys.has("ArrowUp") || keys.has("KeyW") ? -1 : 0) +
+      (keys.has("ArrowDown") || keys.has("KeyS") ? 1 : 0);
+
+    if (keyTilt !== 0) return keyTilt;
+
+    if (pointer.active && player) {
+      const dx = pointer.x - player.x;
+      return Math.max(-1, Math.min(1, dx / 120));
+    }
+
+    return 0;
+  }
+
+  function applyInclinometerTrim(tiltInput, dt) {
+    const slopeTorque = Math.sin(player.railAngle) * 2.2;
+    const counterTorque = tiltInput * 3.1;
+    const restoring = -Math.sin(player.bobAngle) * 3.4;
+
+    player.bobVel += (slopeTorque + counterTorque + restoring) * dt;
+    player.bobVel *= Math.pow(0.18, dt);
+    player.bobAngle += player.bobVel * dt;
+  }
+
   function resetGame() {
     player = {
       dist: 40,
@@ -192,19 +217,10 @@
     player.y = pos.y;
     player.railAngle = pos.angle;
 
-    // Plumb-bob pendulum physics: slope + acceleration + player counter-balance
-    const balanceInput =
-      (keys.has("ArrowUp") || keys.has("KeyW") ? -1 : 0) +
-      (keys.has("ArrowDown") || keys.has("KeyS") ? 1 : 0);
-
-    const slopeTorque = Math.sin(player.railAngle) * 2.2;
-    const accelTorque = (moveInput * 1.45);
-    const counterTorque = balanceInput * 3.1;
-    const restoring = -Math.sin(player.bobAngle) * 3.4;
-
-    player.bobVel += (slopeTorque + accelTorque + counterTorque + restoring) * dt;
-    player.bobVel *= Math.pow(0.18, dt);
-    player.bobAngle += player.bobVel * dt;
+    // Plumb-bob pendulum physics: unified keyboard & pointer inclinometer trim
+    const tiltInput = getEquivalentTiltInput();
+    player.bobVel += moveInput * 1.45 * dt;
+    applyInclinometerTrim(tiltInput, dt);
 
     if (Math.abs(player.bobAngle) > MAX_TILT) {
       endGame("Plumb-bob tipped past safe inclinometer threshold!");
