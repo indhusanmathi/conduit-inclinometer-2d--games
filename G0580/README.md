@@ -13,7 +13,19 @@ Single-screen 2D arcade game built with HTML5 Canvas (`960×540` logical resolut
 
 ## Console Interaction Test Helper
 
-Run `window.__G0580_TEST__()` in the browser DevTools console to verify:
-- Near miss (outside sprite bounds) does not grade.
-- Valid action (within sprite bounds) grades the node.
-- Held `Space` input does not double-credit.
+Run the following in the browser DevTools console:
+- `window.__G0580_TEST__()` — near miss, valid action, and held `Space` (no double credit).
+- `window.__G0580_TEST_L2__()` — Level 2 passive-grade block vs. active `Space` + tight tilt.
+- `window.__G0580_TEST_HAZARD__()` — surge warning (`telegraph`), active strike, recovery window, and reset.
+- `window.__G0580_TEST_L2_GOAL__()` — near win (7/8), valid clear (8/8), single result, and retry.
+- `window.__G0580_TEST_MUTED__()` — muted run with visual equivalents.
+
+## Level 1 + Level 2 Regression Checklist
+
+| Check | Status | Notes |
+| :--- | :--- | :--- |
+| L1 → Next → L2 sequence | Unrun in live browser | `chrome_devtools`, `python`, and `npx` unavailable in environment; verified in code. |
+| Keyboard (`WASD`/Arrows/`Space`/`R`) & Pointer (`mapPointerToCanvas`) | Unrun in live browser | Unified via `getEquivalentTiltInput()` and `applyInclinometerTrim()`. |
+| Boundary cases (trench ends `10..trenchTotalLen-10`, `MAX_TILT`, sprite bounds) | Unrun in live browser | Clamped in `update(dt)` and `mapPointerToCanvas()`. |
+| Failure states (tipping, 3s shadow hazard, voltage surge) | Unrun in live browser | Single-result guard in `endGame(reason)`. |
+| Three consecutive restarts (`R` / **RETRY** / **PLAY AGAIN**) | Unrun in live browser | Single `requestAnimationFrame(loop)` at init; `resetGame()` clears transient state. |
