@@ -19,19 +19,24 @@ body {
   background: radial-gradient(circle at top, #101d30 0%, var(--bg) 70%);
   color: var(--text);
   font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
-  min-height: 100vh;
+  height: 100vh;
+  overflow: hidden;
   display: grid;
   place-items: center;
-  padding: 16px;
+  padding: 12px;
 }
 
 .arcade-shell {
-  width: min(940px, 100%);
+  width: min(980px, 100%);
+  max-height: calc(100vh - 24px);
   background: var(--panel);
   border: 1px solid var(--border);
   border-radius: 14px;
-  padding: 14px;
+  padding: 12px;
   box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65);
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  gap: 10px;
 }
 
 .hud-bar {
@@ -68,11 +73,48 @@ body {
 .canvas-stage {
   position: relative;
   width: 100%;
-  aspect-ratio: 900 / 560;
+  max-height: calc(100vh - 150px);
+  aspect-ratio: 960 / 540;
+  margin: 0 auto;
   border-radius: 10px;
   overflow: hidden;
   border: 1px solid var(--border);
   background: #05080f;
+}
+
+.control-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  background: rgba(7, 11, 18, 0.75);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 8px 12px;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.instructions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+}
+
+.retry-btn {
+  background: #172338;
+  color: var(--cyan);
+  border: 1px solid #2b4166;
+  border-radius: 6px;
+  padding: 6px 14px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  cursor: pointer;
+}
+
+.retry-btn:hover {
+  filter: brightness(1.15);
 }
 
 #gameCanvas {

@@ -3,6 +3,7 @@
   const ctx = canvas.getContext("2d");
 
   const startBtn = document.getElementById("startBtn");
+  const retryBtn = document.getElementById("retryBtn");
   const overlay = document.getElementById("overlay");
   const scoreVal = document.getElementById("scoreVal");
   const gradedVal = document.getElementById("gradedVal");
@@ -14,15 +15,27 @@
   const SHADOW_DELAY = 3.0; // seconds
   const MAX_TILT = 0.78; // radians (~45 deg) before tipping
 
-  // Switchback trench segments (continuous polyline from top-left to bottom-right)
+  // Switchback trench segments (continuous polyline within 960x540 logical canvas)
   const trenchPoints = [
-    { x: 70, y: 95 },
-    { x: 780, y: 155 },
-    { x: 140, y: 270 },
-    { x: 810, y: 375 },
-    { x: 110, y: 490 },
-    { x: 830, y: 515 }
+    { x: 75, y: 85 },
+    { x: 865, y: 145 },
+    { x: 115, y: 255 },
+    { x: 880, y: 360 },
+    { x: 95, y: 465 },
+    { x: 885, y: 495 }
   ];
+
+  const pointer = { active: false, x: W / 2, y: H / 2 };
+
+  function mapPointerToCanvas(clientX, clientY) {
+    const rect = canvas.getBoundingClientRect();
+    const scaleX = rect.width > 0 ? W / rect.width : 1;
+    const scaleY = rect.height > 0 ? H / rect.height : 1;
+    return {
+      x: Math.max(0, Math.min(W, (clientX - rect.left) * scaleX)),
+      y: Math.max(0, Math.min(H, (clientY - rect.top) * scaleY))
+    };
+  }
 
   const keys = new Set();
   let state = "idle"; // idle | playing | gameover
@@ -403,6 +416,29 @@
   });
 
   startBtn.addEventListener("click", startGame);
+  retryBtn.addEventListener("click", startGame);
+
+  canvas.addEventListener("pointermove", (e) => {
+    const pt = mapPointerToCanvas(e.clientX, e.clientY);
+    pointer.active = true;
+    pointer.x = pt.x;
+    pointer.y = pt.y;
+  });
+
+  canvas.addEventListener("pointerleave", () => {
+    pointer.active = false;
+  });
+
+  canvas.addEventListener("pointerdown", (e) => {
+    const pt = mapPointerToCanvas(e.clientX, e.clientY);
+    pointer.active = true;
+    pointer.x = pt.x;
+    pointer.y = pt.y;
+    if (state === "playing" && player) {
+      const dx = pt.x - player.x;
+      player.bobVel += Math.sign(dx) * 0.9;
+    }
+  });
 
   resetGame();
   rafId = requestAnimationFrame(loop);
