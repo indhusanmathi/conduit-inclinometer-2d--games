@@ -478,6 +478,29 @@
       ctx.fillStyle = Math.abs(player.bobAngle) > MAX_TILT * 0.7 ? "#f43f5e" : "#fbbf24";
       ctx.fill();
 
+      // Support edges bar & projected centre of mass (CoM)
+      const supportHalf = 18;
+      const comX = Math.max(-supportHalf, Math.min(supportHalf, (player.bobAngle / MAX_TILT) * supportHalf));
+      const nearEdge = Math.abs(comX) > supportHalf * 0.72;
+
+      ctx.strokeStyle = "#64748b";
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(-supportHalf, 14);
+      ctx.lineTo(supportHalf, 14);
+      ctx.stroke();
+
+      // Left & right support edge ticks
+      ctx.fillStyle = "#94a3b8";
+      ctx.fillRect(-supportHalf - 1, 10, 2, 8);
+      ctx.fillRect(supportHalf - 1, 10, 2, 8);
+
+      // Projected CoM marker
+      ctx.beginPath();
+      ctx.arc(comX, 14, 4, 0, Math.PI * 2);
+      ctx.fillStyle = nearEdge ? "#f43f5e" : "#38bdf8";
+      ctx.fill();
+
       ctx.restore();
     }
 
@@ -499,6 +522,29 @@
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
       ctx.fillText("ALIGN BOB & PRESS [SPACE] TO GRADE", bx + boxW / 2, by + boxH / 2);
+      // Support edges bar & projected centre of mass (CoM)
+      const supportHalf = 18;
+      const comX = Math.max(-supportHalf, Math.min(supportHalf, (player.bobAngle / MAX_TILT) * supportHalf));
+      const nearEdge = Math.abs(comX) > supportHalf * 0.72;
+
+      ctx.strokeStyle = "#64748b";
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(-supportHalf, 14);
+      ctx.lineTo(supportHalf, 14);
+      ctx.stroke();
+
+      // Left & right support edge ticks
+      ctx.fillStyle = "#94a3b8";
+      ctx.fillRect(-supportHalf - 1, 10, 2, 8);
+      ctx.fillRect(supportHalf - 1, 10, 2, 8);
+
+      // Projected CoM marker
+      ctx.beginPath();
+      ctx.arc(comX, 14, 4, 0, Math.PI * 2);
+      ctx.fillStyle = nearEdge ? "#f43f5e" : "#38bdf8";
+      ctx.fill();
+
       ctx.restore();
     }
   }
