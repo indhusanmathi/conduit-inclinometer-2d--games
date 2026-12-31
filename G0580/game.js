@@ -179,6 +179,16 @@
     overlay.classList.add("hidden");
   }
 
+  function completeLevel1() {
+    updateHud();
+    state = "gameover";
+    gameOverReason = "All switchback relay nodes graded without tipping the plumb-bob!";
+    overlay.querySelector("h1").textContent = "LEVEL 1 COMPLETE";
+    overlay.querySelector(".subtitle").textContent = `${gameOverReason} Final Score: ${Math.floor(score)} | Nodes Graded: ${gradedCount}`;
+    startBtn.textContent = "PLAY AGAIN";
+    overlay.classList.remove("hidden");
+  }
+
   function endGame(reason) {
     updateHud(); // freeze final readout on completion/termination
     state = "gameover";
@@ -275,13 +285,12 @@
       }
     }
 
-    // Respawn wave if all nodes completed
+    // Detect Level 1 win or respawn wave if all nodes completed
     if (nodes.every((n) => n.state === "completed")) {
       score += 500;
       if (tutorialActive) {
-        tutorialActive = false;
-        runTime = 0;
-        pathHistory = [];
+        completeLevel1();
+        return;
       }
       spawnNodes();
     }
@@ -566,6 +575,10 @@
   window.addEventListener("keydown", (e) => {
     if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Space"].includes(e.code)) {
       e.preventDefault();
+    }
+    if (e.code === "KeyR") {
+      startGame();
+      return;
     }
     keys.add(e.code);
   });
